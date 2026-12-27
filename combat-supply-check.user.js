@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         银河奶牛 · 战备检查
 // @namespace    local.mwi.supply-check
-// @version      1.0.1
+// @version      1.0.2
 // @author       fengrinrin
 // @license      MIT
 // @homepageURL  https://github.com/fengrinrin/MWI
@@ -608,36 +608,56 @@ function createSupplyUI(handlers) {
     .percent {display:flex;align-items:center;gap:6px}
     input[type="number"] {background:#24263a;border:1px solid #585e82;
       border-radius:7px;width:78px;padding:9px 4px;text-align:center;font-size:16px}
-    @media(max-width:690px) {
-      dialog,dialog[data-view="settings"] {width:calc(100vw - 18px);max-height:calc(100vh - 20px);
-        max-height:calc(100dvh - 20px);border-radius:13px}
-      header {padding:15px;gap:11px} h2 {font-size:19px}
-      .count {display:none}
-      .mark {width:37px;height:37px;border-radius:10px}
-      .mark svg {width:25px}
-      header p {font-size:12px}
-      .head-text p {gap:2px 8px}
-      .item {padding:14px 15px}
-      .grid {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;text-align:right}
-      .labels {display:none}
-      .name {grid-column:1/-1;padding-right:85px;gap:9px;min-height:48px;grid-row:1}
-      .gap {grid-row:1;grid-column:2;max-width:82px;justify-self:end}
-      .stock {justify-self:start;max-width:none;text-align:left}
-      .stock:before {content:"库存 / 所需";display:block;font-size:11px;color:var(--dim)}
-      .item strong {font-size:15px}
-      .item small {margin-top:2px}
-      .icon {width:36px;height:36px}
-      .icon svg {width:27px}
-      .option {margin:0 15px;gap:8px}
-      footer {padding:12px;gap:6px}
-      button {font-size:13px;min-height:44px;padding:7px 11px}
-      .primary {min-width:76px}
-      .notice,.quiet {padding:14px 15px}
-    }
     @media(max-height:450px) {
       header,footer {padding:8px 14px}
       h2 {font-size:17px} header p {font-size:12px}
       .mark {display:none}
+    }
+    /* Use the same type scale in portrait and on short, wide phone screens. */
+    @media(max-width:690px), (max-width:1024px) and (max-height:500px) {
+      dialog {width:min(838px,calc(100vw - 16px));max-height:calc(100vh - 16px);
+        max-height:calc(100dvh - 16px);border-radius:12px;font-size:12px;line-height:1.3;
+        -webkit-text-size-adjust:100%;text-size-adjust:100%}
+      dialog[data-view="settings"] {width:min(535px,calc(100vw - 16px))}
+      header {padding:10px 12px;gap:9px;border-top-width:3px}
+      h2 {font-size:16px}
+      header p {margin-top:3px;font-size:11px}
+      .head-text p {gap:2px 8px}
+      .mark {width:33px;height:33px;border-radius:9px}
+      .mark svg {width:22px;height:22px}
+      .grid {gap:8px}
+      .labels {font-size:11px;padding:5px 12px}
+      .item {min-height:0;padding:8px 12px}
+      .name {gap:8px}
+      .icon {width:31px;height:31px;border-radius:7px}
+      .icon svg {width:24px;height:24px}
+      .item strong,.option b {font-size:13px}
+      .gap strong {font-size:14px}
+      .item small,.dim {margin-top:1px;font-size:11px}
+      .track {margin:5px 0 0;height:4px}
+      .option {margin:0 12px;padding:11px 0;gap:8px;min-height:44px}
+      .option .dim {line-height:1.45;margin-top:3px}
+      footer {padding:7px 10px;gap:6px}
+      button {font-size:12px;min-height:44px;min-width:44px;padding:7px 11px}
+      .primary {min-width:74px}
+      .notice,.quiet {padding:10px 12px;font-size:12px}
+    }
+    @media(max-width:559px) {
+      .count,.labels {display:none}
+      .grid {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:5px 8px}
+      .name {grid-column:1/-1;grid-row:1;padding-right:76px}
+      .gap {grid-row:1;grid-column:2;max-width:72px;justify-self:end}
+      .stock {justify-self:start;max-width:none;text-align:left}
+      .stock:before {content:"库存 / 所需";display:inline-block;margin-right:6px;font-size:11px;color:var(--dim)}
+    }
+    @media(min-width:560px) and (max-width:1024px) and (max-height:500px) {
+      header {padding:6px 12px}
+      .mark {display:none}
+      .head-text {display:flex;align-items:center;flex-wrap:wrap;gap:2px 14px}
+      .head-text p {margin:0}
+      .item {padding-block:3px}
+      .option {padding-block:7px}
+      footer {padding-block:5px}
     }
     @media(forced-colors:active) {dialog,.item {border:1px solid CanvasText}}
   `;

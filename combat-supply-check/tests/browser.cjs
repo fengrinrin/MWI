@@ -116,14 +116,51 @@ function pass(label){console.log('✓ '+label);checks++;}
     await p.keyboard.press('Escape');await p.mouse.click(2,2);await step(10000);
     assert(await dialog.isVisible());
     pass('遮罩、Esc 与超时均不会关闭警告');
-    for(const [width,height] of [[1030,805],[320,568],[691,550],[417,702]]){
+    const checkLayout=async (view,compact)=>{
+      const {width,height}=p.viewportSize(), label=view+' '+width+'×'+height;
+      const layout=await dialog.evaluate(d=>{
+        const box=d.getBoundingClientRect();
+        const font=selector=>getComputedStyle(d.querySelector(selector)).fontSize;
+        const controls=[...d.querySelectorAll('footer button')];
+        return {
+          view:d.dataset.view,
+          fits:box.left>=0 && box.top>=0 && box.right<=innerWidth+1 && box.bottom<=innerHeight+1,
+          overflow:[d,...d.querySelectorAll('main,article,.option,footer')].some(v=>v.scrollWidth>v.clientWidth+1),
+          heading:font('h2'), button:font('footer button'),
+          buttonsReachable:controls.length===3 && controls.every(b=>{
+            const r=b.getBoundingClientRect();
+            return r.height>=44 && d.getRootNode().elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b;
+          }),
+          fonts:d.dataset.view==='settings'
+            ? {option:font('.option b'),help:font('.dim'),input:font('input[type=number]')}
+            : {name:font('.name strong'),stock:font('.stock strong'),duration:font('.stock + div strong'),
+              gap:font('.gap strong'),basis:font('.name small')}
+        };
+      });
+      assert.equal(layout.view,view,label);
+      assert(layout.fits && !layout.overflow,label+' 弹窗越界或横向溢出');
+      assert.equal(layout.heading,compact?'16px':'24px',label+' 标题');
+      assert.equal(layout.button,compact?'12px':'14px',label+' 按钮');
+      if(compact) assert(layout.buttonsReachable,label+' 操作按钮应至少高 44px 且可点按');
+      if(view==='settings'){
+        assert.deepEqual(layout.fonts,compact ? {option:'13px',help:'11px',input:'16px'}
+          : {option:'15px',help:'12px',input:'16px'},label);
+      }else{
+        assert.deepEqual(layout.fonts,compact
+          ? {name:'13px',stock:'13px',duration:'13px',gap:'14px',basis:'11px'}
+          : {name:'16px',stock:'16px',duration:'16px',gap:'18px',basis:'12px'},label);
+      }
+    };
+    for(const [width,height,compact] of [[1030,805,false],[320,568,true],[390,844,true],[844,390,true],[691,550,false],[417,702,true]]){
       await p.setViewportSize({width,height});
-      const check=await dialog.evaluate(d=>({bounds:d.getBoundingClientRect().toJSON(),overflow:[d,...d.querySelectorAll('article,footer')].some(v=>v.scrollWidth>v.clientWidth+1)}));
-      assert(!check.overflow && check.bounds.x>=0 && check.bounds.y>=0 && check.bounds.bottom<=height+1);
+      await checkLayout('report',compact);
       if(width===1030 && process.env.SAVE_PREVIEW) await p.screenshot({path:path.join(__dirname,'../发布/预警示例.png')});
+      await btn('settings');
+      await checkLayout('settings',compact);
+      await btn('cancel');
     }
     await p.setViewportSize({width:1030,height:805});
-    pass('四种屏幕宽度下弹窗与操作栏未超出页面');
+    pass('六种视口下报告与设置均无横向溢出，手机横竖屏字号缩小、操作按钮可点按，桌面字号不变');
     await send({type:'items_updated',endCharacterItems:[stack(1,1800),stack(3,500)]});
     await send({type:'action_completed',endCharacterItems:[stack(5,50),stack(5,500)]});
     await step(250);assert.match(await text(),/充足/);

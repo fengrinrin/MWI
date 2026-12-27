@@ -7,7 +7,7 @@ const header = [
   '// ==UserScript==',
   '// @name         银河奶牛 · 战备检查',
   '// @namespace    local.mwi.supply-check',
-  '// @version      1.0.1',
+  '// @version      1.0.2',
   '// @author       fengrinrin',
   '// @license      MIT',
   '// @homepageURL  https://github.com/fengrinrin/MWI',

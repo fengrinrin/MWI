@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>银河奶牛 · 战备检查 | 安装与使用</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#121420;color:#edeff9;font:16px/1.7 "Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:dark}
+main{width:min(820px,92%);margin:clamp(20px,5vw,52px) auto}
+header{display:flex;align-items:center;gap:14px}
+svg{width:55px;height:55px;flex:none}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,32px);line-height:1.4}
+header p,small,figcaption,footer{color:#afb6d5;font-size:14px}
+section,details{border:1px solid #383e57;border-radius:16px;background:#1c2031;padding:clamp(17px,4vw,26px);margin-top:20px}
+section{background:linear-gradient(120deg,#22283f,#1c1f30)}
+h2,summary{font-size:18px;font-weight:650}
+ol{padding-left:1.5em;margin:10px 0 0}
+li{margin:9px 0}
+li::marker{color:#b6c2ff;font-weight:700}
+button{cursor:pointer;border:0;background:#b8c6ff;color:#161b30;padding:12px 21px;border-radius:9px;line-height:1.4;font-family:inherit;font-size:16px;font-weight:600}
+button:hover{background:#d1daff}
+:focus-visible{outline:2px solid #c2d0ff;outline-offset:4px}
+kbd{padding:2px 6px;background:#323955;color:#e0e5ff;border:1px solid #545b7a;border-radius:5px;font-size:14px;white-space:nowrap}
+.copy{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+#feedback{color:#b5ead8;font-size:14px}
+figure{margin:22px 0 0}
+figure img{width:100%;display:block;border-radius:14px;border:1px solid #363a50}
+figcaption{text-align:center;margin-top:8px}
+details{padding-block:16px}
+summary{cursor:pointer}
+details p{margin-top:12px;font-size:15px;color:#d2d8f4}
+textarea{margin-top:14px;width:100%;height:260px;background:#111420;color:#e8edff;border:1px solid #585e80;border-radius:8px;padding:12px;white-space:pre;font:13px/1.5 Consolas,monospace}
+footer{margin:20px 0}
+</style>
+<main>
+<header>
+<svg viewBox="0 0 60 60" fill="none" aria-hidden="true"><rect width="60" height="60" rx="15" fill="#2a304c"/><g stroke="#c4ceff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 24h28v8a11 11 0 0 1-11 11h-6a11 11 0 0 1-11-11ZM40 25h3a6 6 0 1 1 0 12h-4M10 48h38M20 17v-5m7 5v-5m7 5v-5"/></g></svg>
+<div><h1>银河奶牛 · 战备检查</h1><p>v1.0.0　国服 / 国际服　·　独立油猴脚本</p></div>
+</header>
+<section>
+<h2>安装到油猴</h2>
+<ol>
+<li>点击下方按钮，复制完整脚本。</li>
+<li>打开浏览器里的油猴扩展，选择「添加新脚本」。在新建的编辑器里按 <kbd>Ctrl+A</kbd>，再按 <kbd>Ctrl+V</kbd> 粘贴，按 <kbd>Ctrl+S</kbd> 保存。</li>
+<li>刷新游戏网页，进入角色。按 <kbd>Alt+Shift+B</kbd>，核对挂机上限和已装备的战斗吃喝。也可以在游戏「设置」标题旁点「战备检查」。</li>
+</ol>
+<div class="copy"><button type="button" id="copy">复制完整脚本</button><span id="feedback" role="status">仅在点击后写入剪贴板</span></div>
+</section>
+<details id="source"><summary>查看或手动复制完整脚本</summary>
+<p>点击代码框，按 <kbd>Ctrl+A</kbd>、<kbd>Ctrl+C</kbd>。脚本与本版本的 combat-supply-check.user.js 内容相同，任选一种方式安装一次即可。</p>
+<textarea aria-label="油猴脚本源码" readonly spellcheck="false">__SCRIPT_TEXT__</textarea></details>
+<details><summary>什么时候会弹窗？</summary>
+<p>进入角色、刷新游戏或切换角色时，自动检查已解锁的战斗槽。若有离线收益结算窗，先关闭结算窗。补给够用时保持安静，短时间断线重连不会反复提醒。</p>
+<p>红色代表已耗尽或预计不足，橙色代表按冷却极限估计可能不足。补货数按下一整轮挂机需求向上取整，再减去背包可用库存。界面上的进度条只在检查窗口里显示。</p>
+<p>点击「知道了」关闭。自行补货后可按快捷键确认。进入「战备检查」中的「设置」可调安全余量、非战斗时是否检查、保守提醒与提示音。默认余量为零，提示音关闭，浏览器也可能限制自动播放。</p></details>
+<details><summary>消耗速度如何估算？</summary>
+<p>常规咖啡按游戏冷却与饮料浓度计算。明确设为冷却结束立即使用的食物会计入食物急速。其他吃喝先参考同一角色、地图、队伍与配置下的战斗消耗，样本不足则估算最快消耗。</p>
+<p>满足至少 3 次有效消耗且统计时长达到 180 秒才使用实耗。可确认连续单人战斗、库存与结算一致、有效离线进度满 15 分钟时，也会参考上轮离线记录。补货、换装、换图和中断会影响可用样本。实际消耗会随战况变化。</p>
+<p>以普通战斗与地牢的战斗吃喝槽为准。迷宫补给箱、公会试炼、生活茶、钥匙及队友物资不计。处于生活动作时默认仍检查当前配置的战斗槽。</p></details>
+<details><summary>没有弹窗，怎么确认运行正常？</summary>
+<p>先按快捷键复查。如果能看到当前角色、上限、物品和库存，说明已读取角色。空槽和锁定槽会跳过，完整背包中已用完的物品会按零处理。</p>
+<p>若快捷键和设置入口均无反应，检查油猴是否启用脚本、对当前游戏站点是否有访问权限，刷新页面后重试。若提示数据未就绪，请等待游戏加载完成后复查。与其他插件冲突时可单独启用本脚本对比。</p>
+<p>脚本只在本机按角色保存设置、配置摘要、采样统计和近期单人战斗库存。不会代买、代吃、发送游戏指令或上传数据。无需提供登录信息。停用时在油猴里关闭本脚本并刷新游戏。</p></details>
+<figure><img src="预警示例.png" alt="战备检查的模拟六槽预警，显示库存、建议补充和预计续航"><figcaption>模拟角色预警示例。游戏内会优先沿用页面已加载的物品图标。</figcaption></figure>
+<footer>本地安装页只负责复制代码，不会访问游戏或执行插件。</footer>
+</main>
+<script>
+const code = document.querySelector('textarea');
+const feedback = document.getElementById('feedback');
+document.getElementById('copy').addEventListener('click',async()=>{
+  try{
+    await navigator.clipboard.writeText(code.value);
+    feedback.textContent = '已复制，在油猴新建脚本里粘贴并保存即可。';
+  }catch{
+    document.getElementById('source').open = true;
+    code.focus();
+    code.select();
+    feedback.textContent = '已选中全部代码，请按 Ctrl+C 复制。';
+  }
+});
+</script>
+</html>

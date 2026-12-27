@@ -238,6 +238,13 @@ test('组队优先，结束后恢复之前的行动；装备和技能改变影�
   assert.notDeepEqual(f.ctx().profile,equipped);
 });
 
+test('升级时保留旧角色偏好，新增的全绿报告默认开启，支持关闭',()=>{
+  const old={margin:15,idle:false,sound:true,conservative:false};
+  assert.equal(supplyConfig().showAll,true);
+  assert.deepEqual(supplyConfig(old),{...old,showAll:true});
+  assert.deepEqual(supplyConfig({...old,showAll:false}),{...old,showAll:false});
+});
+
 test('整杯边界消除浮点噪声，未满一杯的缺口仍进一，安全余量独立于基础上限',()=>{
   for(const [cap,boost,margin,need] of [[10,0.1,0,132],[24,0,0,288],[24,0.1,0,317],[20,0.1,10,291],[24,0.25,10,396]]){
     const f=fixture({characterInfo:{offlineHourCap:cap},combatUnit:unit({drinkConcentration:boost}),

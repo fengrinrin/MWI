@@ -11,6 +11,7 @@ const isCoffee = id => /_coffee$/.test(id);
 function supplyConfig(raw) {
   return {
     margin: numeric(raw?.margin) ? Math.min(100, Math.max(0,raw.margin)) : 0,
+    showAll: raw?.showAll !== false,
     sound: raw?.sound === true, idle: raw?.idle !== false, conservative: raw?.conservative !== false
   };
 }

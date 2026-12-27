@@ -71,10 +71,31 @@ function pass(label){console.log('✓ '+label);checks++;}
     const text=()=>host.locator('h2').innerText();
     const hotkey=()=>p.keyboard.press('Alt+Shift+KeyB');
     const none=async()=>assert.equal(await host.count(),0);
-    await goto();
-    await p.evaluate(()=>{
-      const el=document.createElement('div');el.className='OfflineProgressModal_modalContainer__abc';document.body.append(el);
+    const green=async id=>{
+      assert.equal(await host.count(),1,'应自动显示一个绿色报告，角色 '+id);
+      assert(await dialog.isVisible());
+      assert.match(await text(),/充足/);
+      assert((await dialog.innerText()).includes('演示角色 '+id));
+      assert.equal(await host.locator('article[data-status="ok"]').count(),6);
+    };
+    const reconnect=async data=>{
+      await p.evaluate(()=>ws.close());
+      await step(3000);
+      await p.evaluate(()=>newSocket());
+      await send(data);
+      await step(2200);
+    };
+    const setting=key=>host.locator('[name="'+key+'"]');
+    const toggle=key=>setting(key).evaluate(i=>i.click());
+    const offline=()=>p.evaluate(()=>{
+      const el=document.createElement('div');
+      el.className='OfflineProgressModal_modalContainer__abc';
+      el.style.cssText='width:300px;height:160px';
+      el.textContent='离线结算';
+      document.body.append(el);
     });
+    await goto();
+    await offline();
     await send({type:'init_client_data',itemDetailMap:{[ids[3]]:{consumableDetail:{cooldownDuration:300e9}}}});
     await send({...init(7),offlineItems:[{itemHrid:ids[1],offlineCount:-230}]});
     await step(2500);
@@ -112,23 +133,86 @@ function pass(label){console.log('✓ '+label);checks++;}
     await send({type:'action_type_consumable_slots_updated',actionTypeDrinkSlotsMap:slots(3)});
     await step(200);assert.equal(await row(4).count(),0);
     pass('角色挂机时长升级和更换战斗槽即时生效');
-    await btn('ok');await none();await send(init(7));await step(1800);await none();
-    await p.evaluate(()=>{ws.close();newSocket();});await send(init(7));await step(1900);await none();
-    pass('同一会话重复初始化与短断线重连不二次打扰');
-    await send(init(8));await step(900);assert(await dialog.isVisible());
-    await btn('settings');await host.locator('[name=margin]').fill('10');
-    await host.locator('[name=idle]').evaluate(i=>i.click());
-    await host.locator('[name=conservative]').evaluate(i=>i.click());
+    await btn('ok');await none();
+    await send(init(70));await step(2200);assert(await dialog.isVisible());await btn('ok');
+    await send(init(70));await step(2200);await none();
+    await reconnect(init(70));await none();
+    pass('同角色重复初始化与短断线重连不会重复已确认的缺货报告');
+    await send(init(71,many));await step(2200);await green(71);await btn('ok');
+    await send(init(71,many));await step(2200);await none();
+    await reconnect(init(71,many));await none();
+    pass('切换角色默认自动显示全绿报告，同一报告短时重连不重复');
+    await reconnect(init(71,[9999,9999,9999,9999,9999,0]));
+    assert.equal(await row(5).getAttribute('data-status'),'empty');await btn('ok');
+    pass('同角色短时重连时从全绿变为耗尽，必须再次预警');
+    await p.evaluate(()=>localStorage.setItem('mwi-supply:v1:config:72',
+      JSON.stringify({margin:10,sound:false,idle:true,conservative:true})));
+    await offline();
+    await send({...init(72,many),offlineSkills:[{skillHrid:'/skills/attack',offlineExperience:100}]});
+    await step(3000);await none();
+    await p.evaluate(()=>{document.querySelector('[class*=OfflineProgressModal]').style.display='none';});
+    await step(1500);await green(72);
+    assert.match(await dialog.innerText(),/26\.4/);
+    await btn('settings');assert(await setting('showAll').isChecked());
+    await btn('cancel');await btn('ok');
+    await p.evaluate(()=>document.querySelector('[class*=OfflineProgressModal]').remove());
+    pass('旧设置缺少 showAll 时默认开启并保留余量，CSS 隐藏的结算窗不阻塞全绿报告');
+    await p.reload();await p.evaluate(()=>newSocket());await send(init(72,many));
+    await step(2300);await green(72);await btn('ok');
+    pass('刷新页面重新进入同一角色，即使全绿也自动弹窗');
+    await send({type:'items_updated',endCharacterItems:[stack(3,9998)]});
+    await step(400);await none();
+    await send({type:'items_updated',endCharacterItems:[stack(3,99)]});
+    await step(400);assert.equal(await row(3).getAttribute('data-status'),'low');await btn('ok');
+    await send({type:'items_updated',endCharacterItems:[stack(3,98)]});
+    await step(400);await none();
+    pass('快速关闭绿色报告后，迟到的库存缺口补报一次，同级预警不重复');
+    await send(init(8));await step(2200);assert(await dialog.isVisible());
+    await btn('settings');await setting('margin').fill('10');
+    assert(await setting('showAll').isChecked());
+    await toggle('showAll');await toggle('idle');await toggle('conservative');
     await btn('save');assert.match(await dialog.innerText(),/26\.4/);
     await btn('ok');
-    await send(init(9,many));await step(1400);await none();
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('mwi-supply:v1:config:8')).showAll),false);
+    await send(init(9,many));await step(2200);await green(9);
+    assert.doesNotMatch(await dialog.innerText(),/含余量/);
+    await btn('ok');
+    await send(init(8,many));await step(2500);await none();
+    await hotkey();await green(8);assert.match(await dialog.innerText(),/26\.4/);
+    await btn('settings');assert(!(await setting('showAll').isChecked()));
+    await btn('cancel');await btn('ok');
+    await reconnect(init(8,[9999,9999,9999,200,9999,9999]));
+    assert.equal(await row(3).getAttribute('data-status'),'low');await btn('ok');
+    pass('关闭 showAll 按角色保存，仅不足模式全绿静默，重连转缺货仍提醒');
+    await send(init(9,many));await step(2200);await green(9);await btn('ok');
     await hotkey(); assert.match(await text(),/充足/);assert.doesNotMatch(await dialog.innerText(),/含余量/);
     await btn('ok');
-    pass('按角色保存安全余量，切角后静默与手动检查互不干扰');
-    await send({...init(8),characterActions:[]});await step(1300);await none();
-    await send({...init(10),characterActions:[]});await step(1200);assert(await dialog.isVisible());
-    await btn('ok');await send(init(8,[100,100,100,500,500,500]));await step(1050);await none();
+    pass('按角色保存安全余量，切角后的自动与手动检查互不干扰');
+    await send(init(8));await step(2200);assert.equal(await row(5).getAttribute('data-status'),'empty');await btn('ok');
+    await send({...init(10),characterActions:[]});await step(2200);assert(await dialog.isVisible());
+    await btn('ok');await send({...init(8),characterActions:[]});await step(2500);await none();
+    await send(init(10,many));await step(2200);await green(10);await btn('ok');
+    await send(init(8,[100,100,100,500,500,500]));await step(2500);await none();
     pass('默认离开战斗也检查，可关闭非战斗或无记录保守提醒');
+    const delayedShortage=async (data,frame)=>{
+      await p.evaluate(id=>localStorage.setItem('mwi-supply:v1:config:'+id,
+        JSON.stringify({showAll:false})),data.character.id);
+      await send(data);await step(1100);await none();
+      await send(frame);await step(2200);
+      assert.equal(await host.count(),1,'补齐登录数据后应预警，消息 '+frame.type);
+      assert.equal(await row(3).getAttribute('data-status'),'low');
+      await btn('ok');
+      await send(frame);await step(1800);await none();
+    };
+    await delayedShortage({...init(74,[9999,9999,9999,226,9999,9999]),actionTypeDrinkSlotsMap:slots(4,5)},
+      {type:'action_type_consumable_slots_updated',actionTypeDrinkSlotsMap:slots(3,4,5)});
+    pass('仅不足模式下战斗槽延迟更新导致短缺时补发一次预警');
+    await delayedShortage(init(75,[9999,9999,9999,317,9999,9999]),
+      {type:'character_info_updated',characterInfo:{offlineHourCap:26}});
+    pass('仅不足模式下挂机上限延迟提升导致短缺时补发一次预警');
+    await delayedShortage(init(76,many),{type:'new_battle',battleId:226,
+      players:[{character:{id:76},combatConsumables:[{itemHrid:ids[3],count:226}]}]});
+    pass('仅不足模式下本人战斗快照延迟出现短缺时补发一次预警');
     await p.evaluate(()=>{
       const sec=document.createElement('div');sec.className='SettingsPanel_settingsPanel__abc';
       const h=document.createElement('h1');h.className='SettingsPanel_title__abc';sec.append(h);document.body.append(sec);
@@ -144,7 +228,7 @@ function pass(label){console.log('✓ '+label);checks++;}
     await p.evaluate(()=>{history.pushState(null,'','/game');newSocket();});await send(init(11));await step(920);
     assert(await dialog.isVisible());await btn('ok');
     pass('真正离开角色后，同一角色再次上线仍提醒');
-    await send(init(12,many));await step(1300);await none();
+    await send(init(12,many));await step(2200);await green(12);await btn('ok');
     const cons=n=>({itemHrid:ids[1],count:n,itemHash:'12::/item_locations/inventory::'+ids[1]+'::0'});
     await send({type:'new_battle',battleId:19,players:[{character:{id:12},combatConsumables:[cons(9999)]}]});
     for(let i=0;i<4;i++){
@@ -159,7 +243,7 @@ function pass(label){console.log('✓ '+label);checks++;}
     await btn('ok');
     pass('连续战斗实耗统计与本地持久化，不保存角色名、聊天或登录原文');
     await goto(false);
-    await send(init(14,many));await step(1300);await none();
+    await send(init(14,many));await step(2200);await green(14);await btn('ok');
     await send('invalid JSON');
     await send({type:'new_battle',players:[{character:{id:51},combatConsumables:[cons(0)]}]});
     await hotkey();assert.match(await text(),/充足/);await btn('ok');
@@ -191,6 +275,7 @@ function pass(label){console.log('✓ '+label);checks++;}
     await p.evaluate(data=>{const other=new WebSocket('wss://another.invalid/ws');other.frame(data);},init(18));
     await step(1800);await none();
     pass('模拟已有脚本包装、重复注入和无关 WebSocket，不抢消息或重复弹窗');
+    await p.evaluate(()=>localStorage.setItem('mwi-supply:v1:config:20',JSON.stringify({showAll:false})));
     await send({...init(20),characterInfo:{},characterItems:many.map((n,i)=>stack(i,i===3?150:n))});
     await step(10000);await none();
     await send({type:'character_info_updated',characterInfo:{offlineHourCap:24}});

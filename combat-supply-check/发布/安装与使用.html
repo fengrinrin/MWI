@@ -36,7 +36,7 @@ footer{margin:20px 0}
 <main>
 <header>
 <svg viewBox="0 0 60 60" fill="none" aria-hidden="true"><rect width="60" height="60" rx="15" fill="#2a304c"/><g stroke="#c4ceff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 24h28v8a11 11 0 0 1-11 11h-6a11 11 0 0 1-11-11ZM40 25h3a6 6 0 1 1 0 12h-4M10 48h38M20 17v-5m7 5v-5m7 5v-5"/></g></svg>
-<div><h1>银河奶牛 · 战备检查</h1><p>v1.0.0　国服 / 国际服　·　独立油猴脚本</p></div>
+<div><h1>银河奶牛 · 战备检查</h1><p>v1.0.1　国服 / 国际服　·　独立油猴脚本</p></div>
 </header>
 <section>
 <h2>安装到油猴</h2>
@@ -52,14 +52,14 @@ footer{margin:20px 0}
 <textarea aria-label="油猴脚本源码" readonly spellcheck="false">// ==UserScript==
 // @name         银河奶牛 · 战备检查
 // @namespace    local.mwi.supply-check
-// @version      1.0.0
+// @version      1.0.1
 // @author       fengrinrin
 // @license      MIT
 // @homepageURL  https://github.com/fengrinrin/MWI
 // @supportURL   https://github.com/fengrinrin/MWI/issues
 // @downloadURL  https://raw.githubusercontent.com/fengrinrin/MWI/main/combat-supply-check.user.js
 // @updateURL    https://raw.githubusercontent.com/fengrinrin/MWI/main/combat-supply-check.user.js
-// @description  上线按角色离线时长检查战斗食物和饮品。缺货集中弹窗，Alt+Shift+B 复查。仅本机计算。
+// @description  每次上线按角色离线时长检查战斗吃喝并弹出报告，可切换为仅缺货提醒。Alt+Shift+B 复查。
 // @match        https://www.milkywayidlecn.com/*
 // @match        https://www.milkywayidle.com/*
 // @run-at       document-start
@@ -109,6 +109,7 @@ const isCoffee = id =&gt; /_coffee$/.test(id);
 function supplyConfig(raw) {
   return {
     margin: numeric(raw?.margin) ? Math.min(100, Math.max(0,raw.margin)) : 0,
+    showAll: raw?.showAll !== false,
     sound: raw?.sound === true, idle: raw?.idle !== false, conservative: raw?.conservative !== false
   };
 }
@@ -890,7 +891,7 @@ function createSupplyUI(handlers) {
     };
     function save() {
       if (!inputs.margin.reportValidity()) return;
-      const next = {margin:inputs.margin.valueAsNumber, sound:inputs.sound.checked,
+      const next = {margin:inputs.margin.valueAsNumber, sound:inputs.sound.checked, showAll:inputs.showAll.checked,
         idle:inputs.idle.checked, conservative:inputs.conservative.checked};
       close();
       handlers.onSave(next);
@@ -900,10 +901,11 @@ function createSupplyUI(handlers) {
       action('save', '保存', save, true)));
     header('settings', '战备检查设置', [tag('span', '', info || '按角色离线挂机上限检查战斗补给')]);
     main.replaceChildren(
+      option('showAll', '每次上线都弹出检查结果', '补给充足时也显示绿色报告。关闭后仅在补给不足时弹窗。'),
       option('margin', '安全余量', '额外预留 0% 至 100% 的挂机时间。'),
       option('idle', '非战斗时也检查', '即使正在进行生活技能，上线时也检查战斗槽。'),
-      option('conservative', '没有记录时保守提醒', '按最快消耗估算。库存可能不足时显示橙色提醒。'),
-      option('sound', '提示音', '自动弹出预警时播放一声提示音。'));
+      option('conservative', '没有记录时保守提醒', '把按最快消耗估算的橙色项也算作预警。'),
+      option('sound', '提示音', '只在自动预警时播放，补给充足时不响。'));
   }
   return {show, close, isOpen, settings};
 }
@@ -927,6 +929,12 @@ function startSupplyCheck() {
   let pending = false, due = 0, waitUntil = 0, seenOffline = false;
   let scheduled, changed, persistTimer, lastRender, storageProblem = false;
   let suppress = false, prior = null, priorAt = 0;
+  let onlyWorse = false, followUntil = 0;
+  const lastWarnings = new Map();
+  const severity = {risk:1,low:2,empty:3};
+  const startupUpdates = new Set(['items_updated','action_completed','new_battle','battle_consumable_ability_updated',
+    'action_type_consumable_slots_updated','character_info_updated','character_stats_updated','actions_updated',
+    'all_combat_triggers_updated','combat_triggers_updated']);
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(prefix + key)); } catch { return null; }
@@ -956,6 +964,7 @@ function startSupplyCheck() {
     history?.reset();
     history = current = socket = null;
     loaded = pending = false;
+    followUntil = 0;
     if (ui.isOpen()) ui.close();
   }
 
@@ -1016,6 +1025,10 @@ function startSupplyCheck() {
     return report;
   }
   function display(report) {
+    lastWarnings.clear();
+    for (const row of report.rows) {
+      if (severity[row.status]) lastWarnings.set(row.id,severity[row.status]);
+    }
     lastRender = JSON.stringify(report);
     ui.show(report);
   }
@@ -1071,11 +1084,19 @@ function startSupplyCheck() {
     clearTimeout(scheduled);
     scheduled = setTimeout(check,delay);
   }
+  function offlineVisible() {
+    for (const el of document.querySelectorAll(offlineSelector)) {
+      if (!el.getClientRects().length) continue;
+      if (el.checkVisibility ? el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) :
+          getComputedStyle(el).visibility==='visible' &amp;&amp; getComputedStyle(el).opacity!=='0') return true;
+    }
+    return false;
+  }
   function check() {
     if (!pending || !loaded || ui.isOpen()) return;
     if (!gamePath() || document.hidden || !document.body) { schedule(600); return; }
     const now = Date.now();
-    if (document.querySelector(offlineSelector)) { seenOffline=true; schedule(280); return; }
+    if (offlineVisible()) { seenOffline=true; schedule(280); return; }
     if (now&lt;due || (!seenOffline &amp;&amp; now&lt;waitUntil)) { schedule(150); return; }
     const report = makeReport();
     if (!current.ready || !current.cap) {
@@ -1098,10 +1119,21 @@ function startSupplyCheck() {
     }
     if (!current.actionId &amp;&amp; !config.idle) { pending=false; return; }
     pending = !current.cap;
-    if (needsSupplyAlert(report,config)) {
+    // Suppress repeated results on quick reconnects and late startup updates.
+    const alerting = needsSupplyAlert(report,config);
+    const worsened = onlyWorse &amp;&amp; report.rows.some(row=&gt;
+      (row.status!=='risk' || config.conservative) &amp;&amp;
+      severity[row.status] &gt; (lastWarnings.get(row.id) || 0));
+    const shouldShow = onlyWorse ? worsened : alerting || (config.showAll &amp;&amp; !!current.cap);
+    if (shouldShow) {
       pending=false;
       display(report);
-      if (config.sound) beep();
+      if (config.sound &amp;&amp; alerting) beep();
+    }
+    if (!pending &amp;&amp; !followUntil) {
+      // Late slot, cap or inventory data can turn an already dismissed green report red.
+      onlyWorse = true;
+      followUntil = now+8000;
     }
   }
   function init(m) {
@@ -1120,7 +1152,12 @@ function startSupplyCheck() {
     loaded=true;
     prior=null;
     history.observe(m,current);
-    pending=!alreadyChecked &amp;&amp; !reconnected;
+    if (!repeated) {
+      onlyWorse=reconnected;
+      if (!reconnected) lastWarnings.clear();
+    }
+    followUntil=0;
+    pending=!alreadyChecked;
     due=now+650;
     seenOffline=false;
     waitUntil=(m.offlineItems?.length || m.offlineSkills?.length) ? now+1800 : due;
@@ -1137,7 +1174,10 @@ function startSupplyCheck() {
     model.update(m);
     current=model.snapshot();
     history.observe(m,current);
-    if (pending &amp;&amp; Date.now()&gt;=due &amp;&amp; !document.hidden &amp;&amp; Date.now()-due&lt;8000) schedule(25);
+    if (!pending &amp;&amp; !ui.isOpen() &amp;&amp; Date.now()&lt;followUntil &amp;&amp; startupUpdates.has(m.type)) {
+      pending=true;
+      schedule(90);
+    } else if (pending &amp;&amp; Date.now()&gt;=due &amp;&amp; !document.hidden &amp;&amp; Date.now()-due&lt;8000) schedule(25);
     else if (pending &amp;&amp; (m.type==='character_info_updated' || m.type==='action_type_consumable_slots_updated')) schedule(50);
     syncReport();
   }
@@ -1212,7 +1252,8 @@ startSupplyCheck();
 })();
 </textarea></details>
 <details><summary>什么时候会弹窗？</summary>
-<p>进入角色、刷新游戏或切换角色时，自动检查已解锁的战斗槽。若有离线收益结算窗，先关闭结算窗。补给够用时保持安静，短时间断线重连不会反复提醒。</p>
+<p>进入角色、刷新游戏或切换角色后，默认会弹出一次检查结果。若有离线收益结算窗，先关闭结算窗。全绿报告不会播放提示音。短时间重连时，已经确认过的相同结果不会反复弹出。</p>
+<p>只想在缺货时收到提醒，可以在战备检查的「设置」中关闭「每次上线都弹出检查结果」并保存。此选项按角色保存。</p>
 <p>红色代表已耗尽或预计不足，橙色代表按冷却极限估计可能不足。补货数按下一整轮挂机需求向上取整，再减去背包可用库存。界面上的进度条只在检查窗口里显示。</p>
 <p>点击「知道了」关闭。自行补货后可按快捷键确认。进入「战备检查」中的「设置」可调安全余量、非战斗时是否检查、保守提醒与提示音。默认余量为零，提示音关闭，浏览器也可能限制自动播放。</p></details>
 <details><summary>消耗速度如何估算？</summary>

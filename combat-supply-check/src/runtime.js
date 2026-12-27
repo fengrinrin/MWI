@@ -18,6 +18,12 @@ function startSupplyCheck() {
   let pending = false, due = 0, waitUntil = 0, seenOffline = false;
   let scheduled, changed, persistTimer, lastRender, storageProblem = false;
   let suppress = false, prior = null, priorAt = 0;
+  let onlyWorse = false, followUntil = 0;
+  const lastWarnings = new Map();
+  const severity = {risk:1,low:2,empty:3};
+  const startupUpdates = new Set(['items_updated','action_completed','new_battle','battle_consumable_ability_updated',
+    'action_type_consumable_slots_updated','character_info_updated','character_stats_updated','actions_updated',
+    'all_combat_triggers_updated','combat_triggers_updated']);
 
   function read(key) {
     try { return JSON.parse(localStorage.getItem(prefix + key)); } catch { return null; }
@@ -47,6 +53,7 @@ function startSupplyCheck() {
     history?.reset();
     history = current = socket = null;
     loaded = pending = false;
+    followUntil = 0;
     if (ui.isOpen()) ui.close();
   }
 
@@ -107,6 +114,10 @@ function startSupplyCheck() {
     return report;
   }
   function display(report) {
+    lastWarnings.clear();
+    for (const row of report.rows) {
+      if (severity[row.status]) lastWarnings.set(row.id,severity[row.status]);
+    }
     lastRender = JSON.stringify(report);
     ui.show(report);
   }
@@ -162,11 +173,19 @@ function startSupplyCheck() {
     clearTimeout(scheduled);
     scheduled = setTimeout(check,delay);
   }
+  function offlineVisible() {
+    for (const el of document.querySelectorAll(offlineSelector)) {
+      if (!el.getClientRects().length) continue;
+      if (el.checkVisibility ? el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}) :
+          getComputedStyle(el).visibility==='visible' && getComputedStyle(el).opacity!=='0') return true;
+    }
+    return false;
+  }
   function check() {
     if (!pending || !loaded || ui.isOpen()) return;
     if (!gamePath() || document.hidden || !document.body) { schedule(600); return; }
     const now = Date.now();
-    if (document.querySelector(offlineSelector)) { seenOffline=true; schedule(280); return; }
+    if (offlineVisible()) { seenOffline=true; schedule(280); return; }
     if (now<due || (!seenOffline && now<waitUntil)) { schedule(150); return; }
     const report = makeReport();
     if (!current.ready || !current.cap) {
@@ -189,10 +208,21 @@ function startSupplyCheck() {
     }
     if (!current.actionId && !config.idle) { pending=false; return; }
     pending = !current.cap;
-    if (needsSupplyAlert(report,config)) {
+    // Suppress repeated results on quick reconnects and late startup updates.
+    const alerting = needsSupplyAlert(report,config);
+    const worsened = onlyWorse && report.rows.some(row=>
+      (row.status!=='risk' || config.conservative) &&
+      severity[row.status] > (lastWarnings.get(row.id) || 0));
+    const shouldShow = onlyWorse ? worsened : alerting || (config.showAll && !!current.cap);
+    if (shouldShow) {
       pending=false;
       display(report);
-      if (config.sound) beep();
+      if (config.sound && alerting) beep();
+    }
+    if (!pending && !followUntil) {
+      // Late slot, cap or inventory data can turn an already dismissed green report red.
+      onlyWorse = true;
+      followUntil = now+8000;
     }
   }
   function init(m) {
@@ -211,7 +241,12 @@ function startSupplyCheck() {
     loaded=true;
     prior=null;
     history.observe(m,current);
-    pending=!alreadyChecked && !reconnected;
+    if (!repeated) {
+      onlyWorse=reconnected;
+      if (!reconnected) lastWarnings.clear();
+    }
+    followUntil=0;
+    pending=!alreadyChecked;
     due=now+650;
     seenOffline=false;
     waitUntil=(m.offlineItems?.length || m.offlineSkills?.length) ? now+1800 : due;
@@ -228,7 +263,10 @@ function startSupplyCheck() {
     model.update(m);
     current=model.snapshot();
     history.observe(m,current);
-    if (pending && Date.now()>=due && !document.hidden && Date.now()-due<8000) schedule(25);
+    if (!pending && !ui.isOpen() && Date.now()<followUntil && startupUpdates.has(m.type)) {
+      pending=true;
+      schedule(90);
+    } else if (pending && Date.now()>=due && !document.hidden && Date.now()-due<8000) schedule(25);
     else if (pending && (m.type==='character_info_updated' || m.type==='action_type_consumable_slots_updated')) schedule(50);
     syncReport();
   }

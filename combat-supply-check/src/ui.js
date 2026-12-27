@@ -308,7 +308,7 @@ function createSupplyUI(handlers) {
     };
     function save() {
       if (!inputs.margin.reportValidity()) return;
-      const next = {margin:inputs.margin.valueAsNumber, sound:inputs.sound.checked,
+      const next = {margin:inputs.margin.valueAsNumber, sound:inputs.sound.checked, showAll:inputs.showAll.checked,
         idle:inputs.idle.checked, conservative:inputs.conservative.checked};
       close();
       handlers.onSave(next);
@@ -318,10 +318,11 @@ function createSupplyUI(handlers) {
       action('save', '保存', save, true)));
     header('settings', '战备检查设置', [tag('span', '', info || '按角色离线挂机上限检查战斗补给')]);
     main.replaceChildren(
+      option('showAll', '每次上线都弹出检查结果', '补给充足时也显示绿色报告。关闭后仅在补给不足时弹窗。'),
       option('margin', '安全余量', '额外预留 0% 至 100% 的挂机时间。'),
       option('idle', '非战斗时也检查', '即使正在进行生活技能，上线时也检查战斗槽。'),
-      option('conservative', '没有记录时保守提醒', '按最快消耗估算。库存可能不足时显示橙色提醒。'),
-      option('sound', '提示音', '自动弹出预警时播放一声提示音。'));
+      option('conservative', '没有记录时保守提醒', '把按最快消耗估算的橙色项也算作预警。'),
+      option('sound', '提示音', '只在自动预警时播放，补给充足时不响。'));
   }
   return {show, close, isOpen, settings};
 }

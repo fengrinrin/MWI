@@ -36,7 +36,7 @@ footer{margin:20px 0}
 <main>
 <header>
 <svg viewBox="0 0 60 60" fill="none" aria-hidden="true"><rect width="60" height="60" rx="15" fill="#2a304c"/><g stroke="#c4ceff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 24h28v8a11 11 0 0 1-11 11h-6a11 11 0 0 1-11-11ZM40 25h3a6 6 0 1 1 0 12h-4M10 48h38M20 17v-5m7 5v-5m7 5v-5"/></g></svg>
-<div><h1>银河奶牛 · 战备检查</h1><p>v1.0.0　国服 / 国际服　·　独立油猴脚本</p></div>
+<div><h1>银河奶牛 · 战备检查</h1><p>v1.0.1　国服 / 国际服　·　独立油猴脚本</p></div>
 </header>
 <section>
 <h2>安装到油猴</h2>
@@ -51,7 +51,8 @@ footer{margin:20px 0}
 <p>点击代码框，按 <kbd>Ctrl+A</kbd>、<kbd>Ctrl+C</kbd>。脚本与本版本的 combat-supply-check.user.js 内容相同，任选一种方式安装一次即可。</p>
 <textarea aria-label="油猴脚本源码" readonly spellcheck="false">__SCRIPT_TEXT__</textarea></details>
 <details><summary>什么时候会弹窗？</summary>
-<p>进入角色、刷新游戏或切换角色时，自动检查已解锁的战斗槽。若有离线收益结算窗，先关闭结算窗。补给够用时保持安静，短时间断线重连不会反复提醒。</p>
+<p>进入角色、刷新游戏或切换角色后，默认会弹出一次检查结果。若有离线收益结算窗，先关闭结算窗。全绿报告不会播放提示音。短时间重连时，已经确认过的相同结果不会反复弹出。</p>
+<p>只想在缺货时收到提醒，可以在战备检查的「设置」中关闭「每次上线都弹出检查结果」并保存。此选项按角色保存。</p>
 <p>红色代表已耗尽或预计不足，橙色代表按冷却极限估计可能不足。补货数按下一整轮挂机需求向上取整，再减去背包可用库存。界面上的进度条只在检查窗口里显示。</p>
 <p>点击「知道了」关闭。自行补货后可按快捷键确认。进入「战备检查」中的「设置」可调安全余量、非战斗时是否检查、保守提醒与提示音。默认余量为零，提示音关闭，浏览器也可能限制自动播放。</p></details>
 <details><summary>消耗速度如何估算？</summary>
